@@ -111,6 +111,12 @@ const log = (c: Challenge, number: number | null, message: string): Challenge =>
   audit: [...c.audit, { id: crypto.randomUUID(), at: now(), number, message }],
 })
 
+/** Latest money first. Deposits at the same time go by when they were recorded. */
+export const newestFirst = (deposits: Deposit[]): Deposit[] =>
+  deposits.toSorted(
+    (a, b) => b.transactionDate.localeCompare(a.transactionDate) || b.recordedAt.localeCompare(a.recordedAt),
+  )
+
 const normaliseReference = (s: string) => s.replace(/\s+/g, '').toUpperCase()
 
 function checkDetails(c: Challenge, details: DepositDetails, ignoreDepositId?: string): DepositDetails {

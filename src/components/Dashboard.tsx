@@ -1,4 +1,4 @@
-import { type Challenge, ENTRY_COUNT, getProgress, TARGET_RUPEES } from '../domain/challenge'
+import { type Challenge, ENTRY_COUNT, getProgress, newestFirst, TARGET_RUPEES } from '../domain/challenge'
 import { DEPOSIT_STATUS, formatDepositDate, NUMBER_STATUS, percent, rupees } from '../domain/format'
 
 function Bar({ label, value, detail }: { label: string; value: number; detail: string }) {
@@ -61,7 +61,7 @@ export function Summary({ challenge }: { challenge: Challenge }) {
 
 export function Dashboard({ challenge, onOpen }: { challenge: Challenge; onOpen: (n: number) => void }) {
   const open = challenge.numbers.filter((n) => n.status === 'awaiting_deposit' || n.status === 'needs_attention')
-  const recent = challenge.deposits.toSorted((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 5)
+  const recent = newestFirst(challenge.deposits).slice(0, 5)
 
   return (
     <div className="space-y-5">

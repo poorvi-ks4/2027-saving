@@ -7,6 +7,7 @@ import { Import } from './components/Import'
 import { Landing } from './components/Landing'
 import { NumberDialog } from './components/NumberDialog'
 import { Settings } from './components/Settings'
+import { useConfirm } from './components/useConfirm'
 import { download } from './download'
 import { browserRepository, STORAGE_KEY } from './storage/repository'
 import { useChallenge } from './useChallenge'
@@ -39,6 +40,7 @@ export function App() {
   const [tab, setTab] = useState(readTab)
   const [open, setOpen] = useState<number | null>(null)
   const [message, setMessage] = useState('')
+  const [ask, question] = useConfirm()
 
   useEffect(() => {
     const onHash = () => {
@@ -69,11 +71,14 @@ export function App() {
           </button>
           <button
             className="btn"
-            onClick={() => confirm('Delete the unreadable data and start a new challenge?') && void replace(null)}
+            onClick={async () => {
+              if (await ask('Delete the unreadable data and start a new challenge?', 'Start again')) await replace(null)
+            }}
           >
             Start again
           </button>
         </div>
+        {question}
       </main>
     )
 

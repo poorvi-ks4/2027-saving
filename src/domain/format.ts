@@ -12,8 +12,8 @@ export const formatDay = (day: string) => dateOnly.format(new Date(`${day}T00:00
 export const formatDepositDate = (d: Deposit) =>
   (d.source === 'statement_import' ? dateOnly : dateTime).format(new Date(d.transactionDate))
 
-/** Rounds down so an unfinished challenge never reads 100%. */
-export const percent = (n: number) => `${(Math.floor(n * 10) / 10).toFixed(1)}%`
+/** One decimal place. An unfinished challenge never reads 100%. */
+export const percent = (n: number) => `${(n < 100 ? Math.min(Math.round(n * 10) / 10, 99.9) : 100).toFixed(1)}%`
 
 /** Local time in the form a datetime-local input expects. */
 export function toInputDateTime(date: Date): string {

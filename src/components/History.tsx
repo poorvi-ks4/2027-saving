@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Challenge, DepositStatus } from '../domain/challenge'
+import { type Challenge, type DepositStatus, newestFirst } from '../domain/challenge'
 import { depositsToCsv } from '../domain/csv'
 import { DEPOSIT_STATUS, formatDateTime, formatDepositDate, rupees, SOURCE, toInputDateTime } from '../domain/format'
 import { download } from '../download'
@@ -12,8 +12,10 @@ export function History({ challenge, onOpen }: { challenge: Challenge; onOpen: (
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
 
-  const shown = challenge.deposits
-    .filter((d) => {
+  const backwards = Boolean(from && to && from > to)
+
+  const shown = newestFirst(
+    challenge.deposits.filter((d) => {
       const day = toInputDateTime(new Date(d.transactionDate)).slice(0, 10)
       return (
         (status === 'all' || d.status === status) &&
@@ -21,8 +23,8 @@ export function History({ challenge, onOpen }: { challenge: Challenge; onOpen: (
         (!from || day >= from) &&
         (!to || day <= to)
       )
-    })
-    .toSorted((a, b) => b.transactionDate.localeCompare(a.transactionDate))
+    }),
+  )
 
   return (
     <div className="space-y-5">
@@ -69,7 +71,11 @@ export function History({ challenge, onOpen }: { challenge: Challenge; onOpen: (
 
       {shown.length === 0 ? (
         <p className="card text-soft">
-          {challenge.deposits.length ? 'No deposits match these filters.' : 'Deposits you confirm will appear here.'}
+          {!challenge.deposits.length
+            ? 'Deposits you confirm will appear here.'
+            : backwards
+              ? 'The From date is later than the To date. Swap them to see deposits.'
+              : 'No deposits match these filters.'}
         </p>
       ) : (
         <ul className="divide-y divide-line rounded-xl border border-line bg-card">

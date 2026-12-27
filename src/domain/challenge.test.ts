@@ -5,6 +5,7 @@ import {
   editDeposit,
   getNumber,
   getProgress,
+  newestFirst,
   parseChallenge,
   recordDeposit,
   releaseNumber,
@@ -140,4 +141,15 @@ describe('CSV', () => {
     expect(csv).toContain('"said ""hi"", ok"')
     expect(csv.split('\r\n')).toHaveLength(2)
   })
+})
+
+it('lists deposits by when the money moved, not when they were recorded', () => {
+  const add = (c: Challenge, n: number, day: string) =>
+    recordDeposit(selectNumber(c, n), n, 'successful', { ...details(), transactionDate: `${day}T10:00:00.000Z` })
+  const c = add(add(add(createChallenge(), 60, '2026-01-27'), 1, '2026-01-23'), 13, '2026-01-26')
+  expect(newestFirst(c.deposits).map((d) => d.number)).toEqual([60, 13, 1])
+})
+
+it('rounds percentages, but never up to 100', () => {
+  expect([percent((5 / 365) * 100), percent(99.97), percent(100), percent(0)]).toEqual(['1.4%', '99.9%', '100.0%', '0.0%'])
 })

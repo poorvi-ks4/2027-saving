@@ -4,6 +4,7 @@ import { rupees } from '../domain/format'
 import { download } from '../download'
 import { deserialise, serialise } from '../storage/repository'
 import type { Run } from '../useChallenge'
+import { useConfirm } from './useConfirm'
 
 interface Props {
   challenge: Challenge
@@ -16,6 +17,7 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
   const [name, setName] = useState(challenge.name)
   const [startDate, setStartDate] = useState(challenge.startDate)
   const [error, setError] = useState<string | null>(null)
+  const [ask, question] = useConfirm()
 
   async function finish(work: Promise<string | null>, message: string) {
     const problem = await work
@@ -37,7 +39,7 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
       const next = deserialise(await file.text())
       const p = getProgress(next)
       const summary = `“${next.name}” has ${p.completedCount} completed numbers and ${rupees(p.savedRupees)} saved.`
-      if (confirm(`${summary} Replace everything in this browser with it?`)) {
+      if (await ask(`${summary} Replace everything in this browser with it?`, 'Replace')) {
         if (await finish(replace(next), 'Backup restored.')) {
           setName(next.name)
           setStartDate(next.startDate)
@@ -51,7 +53,7 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
   }
 
   async function erase() {
-    if (!confirm('Delete all savings records from this browser? Only a backup file can bring them back.')) return
+    if (!(await ask('Delete all savings records from this browser? Only a backup file can bring them back.', 'Delete all'))) return
     if (await finish(replace(null), 'All data deleted.')) location.hash = 'dashboard'
   }
 
@@ -62,7 +64,7 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
           {error}
         </p>
       )}
-      <form className="card space-y-4" onSubmit={save}>
+      <form className="card space-y-4" onSubmit={save} onChange={() => setError(null)}>
         <label className="block text-sm font-medium">
           Challenge name
           <input className="field" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
@@ -95,11 +97,15 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
       <section className="card space-y-4">
         <h3 className="font-bold">Bank accounts</h3>
         <p>
-          This app is not connected to any bank. You can{' '}
+          This app has no direct connection to any bank. You can{' '}
           <a className="font-medium text-brand underline" href="#import">
             add deposits from any bank’s statement
           </a>{' '}
           or confirm each one yourself.
+        </p>
+        <p>
+          Signing in with Google is optional. It lets the app read your Gmail to find bank emails, until you tap
+          Disconnect on the Import page.
         </p>
       </section>
 
@@ -109,6 +115,7 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
           Delete all data
         </button>
       </section>
+      {question}
     </div>
   )
 }
