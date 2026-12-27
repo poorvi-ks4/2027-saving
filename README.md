@@ -45,7 +45,8 @@ handles common bank layouts, but has been tested only with made-up statements, n
 
 Finds statement files (last 400 days) and payment emails (last 60 days) from the banks you name, and reads
 them in the browser. Signing in does not create an account or sync records between devices. It uses
-Google's read-only Gmail permission. The access token stays in memory and is never saved.
+Google's read-only Gmail permission. The access token lasts about an hour and is kept in the
+browser tab's session storage, so a refresh does not sign you out. Closing the tab or tapping Disconnect removes it.
 
 The client ID is built in (`src/integrations/gmail.ts`) and works only from the addresses listed for it in
 Google Cloud, under **Google Auth Platform → Clients**. Add `http://localhost:5173` there to sign in during

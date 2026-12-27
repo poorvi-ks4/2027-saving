@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { type Challenge, ENTRY_COUNT, getProgress, TARGET_RUPEES } from '../domain/challenge'
 import { rupees } from '../domain/format'
-import { connectGmail, loadGoogle } from '../integrations/gmail'
+import { connectGmail, isConnected, loadGoogle } from '../integrations/gmail'
 
 const SAMPLE = [7, 159, 42, 300, 88, 214, 25, 131, 365, 60, 273, 11, 196, 320, 99, 5, 248, 77, 180, 341]
 
@@ -75,11 +75,13 @@ export function Landing({ challenge }: { challenge: Challenge }) {
                 onClick={() => void signIn()}
                 className="on-pine min-h-13 rounded-lg border border-white/50 px-6 text-lg font-semibold hover:border-white"
               >
-                Continue with Google
+                {isConnected() ? 'Check my Gmail' : 'Continue with Google'}
               </button>
             </div>
             <p className="mt-3 max-w-lg text-sm text-white/85">
-              Google sign-in lets the app find your bank’s emails and suggest which numbers you have paid.
+              {isConnected()
+                ? 'You are signed in with Google. Check for new payments any time.'
+                : 'Google sign-in lets the app find your bank’s emails and suggest which numbers you have paid.'}
             </p>
             {problem && (
               <p role="alert" className="mt-3 max-w-lg rounded-lg bg-white p-3 text-pine">

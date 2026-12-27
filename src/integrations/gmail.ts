@@ -3,7 +3,7 @@ import type { AlertEmail } from './parseAlert'
 
 /**
  * Finds bank statements and payment emails in the user's own Gmail, straight from the browser to Google. Read-only.
- * The access token is kept in memory only, so it is gone when the page closes.
+ * The access token lasts about an hour. It is kept for this browser tab only, so a refresh does not sign you out.
  */
 export interface StatementFile {
   name: string
@@ -45,7 +45,33 @@ const MAX_STATEMENTS = 30
 const MAX_ALERTS = 100
 const MAX_BYTES = 10 * 1024 * 1024
 
-let token: { value: string; expires: number } | null = null
+interface Token {
+  value: string
+  expires: number
+}
+const TOKEN_KEY = '365-savings-google'
+
+function savedToken(): Token | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(TOKEN_KEY) ?? 'null') as Token | null
+    return typeof saved?.value === 'string' && saved.expires > Date.now() ? saved : null
+  } catch {
+    return null
+  }
+}
+
+let token = savedToken()
+
+function setToken(next: Token | null) {
+  token = next
+  try {
+    if (next) sessionStorage.setItem(TOKEN_KEY, JSON.stringify(next))
+    else sessionStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // Storage is blocked, so the sign-in lasts until the page is refreshed.
+  }
+}
+
 let script: Promise<void> | null = null
 
 /** Load this before the button is tapped, or the browser may block Google's sign-in window. */
@@ -80,8 +106,8 @@ export function connectGmail(): Promise<string> {
         callback: (r) => {
           if (!r.access_token || !oauth.hasGrantedAllScopes(r, SCOPE))
             return reject(new Error('Gmail access was not allowed, so no emails were read.'))
-          token = { value: r.access_token, expires: Date.now() + (Number(r.expires_in) - 60) * 1000 }
-          resolve(token.value)
+          setToken({ value: r.access_token, expires: Date.now() + (Number(r.expires_in) - 60) * 1000 })
+          resolve(r.access_token)
         },
         error_callback: (e) =>
           reject(
@@ -98,7 +124,7 @@ export function connectGmail(): Promise<string> {
 
 export function disconnectGmail(): Promise<void> {
   const value = token?.value
-  token = null
+  setToken(null)
   return new Promise((resolve) => {
     const oauth = window.google?.accounts.oauth2
     if (value && oauth) oauth.revoke(value, resolve)
@@ -110,7 +136,7 @@ async function call<T>(path: string, accessToken: string): Promise<T> {
   const response = await fetch(API + path, { headers: { Authorization: `Bearer ${accessToken}` } })
   if (response.ok) return response.json() as Promise<T>
   if (response.status === 401) {
-    token = null
+    setToken(null)
     throw new Error('The Gmail connection expired. Tap Check my Gmail again.')
   }
   if (response.status === 403) throw new Error('Google refused access. Check that the Gmail API is switched on for this app.')
