@@ -11,6 +11,7 @@ import { useConfirm } from './components/useConfirm'
 import { download } from './download'
 import { browserRepository, STORAGE_KEY } from './storage/repository'
 import { useChallenge } from './useChallenge'
+import { useUpdate } from './useUpdate'
 
 const TABS = {
   dashboard: 'Dashboard',
@@ -41,6 +42,7 @@ export function App() {
   const [open, setOpen] = useState<number | null>(null)
   const [message, setMessage] = useState('')
   const [ask, question] = useConfirm()
+  const updateReady = useUpdate()
 
   useEffect(() => {
     const onHash = () => {
@@ -88,6 +90,14 @@ export function App() {
 
   return (
     <div className="pb-24">
+      {updateReady && (
+        <div role="status" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-marigold px-4 py-2 text-pine">
+          <p className="font-medium">A new version is ready.</p>
+          <button className="min-h-11 font-bold underline underline-offset-4" onClick={() => location.reload()}>
+            Update now
+          </button>
+        </div>
+      )}
       <div className="bg-pine text-white">
         <div className="mx-auto max-w-5xl px-4 pb-7 sm:px-6 sm:pb-9">
           <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
