@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
-import type { Challenge } from '../domain/challenge'
+import { type Challenge, ENTRY_COUNT } from '../domain/challenge'
 import { formatDay, rupees } from '../domain/format'
 import { importDeposits, type Match, matchTransactions, type MatchState, setIgnored } from '../domain/importMatch'
 import { disconnectGmail, fetchBankEmails, isConnected, loadGoogle, type StatementFile } from '../integrations/gmail'
@@ -32,6 +32,13 @@ function Payment({ match }: { match: Match }) {
 const BANKS_KEY = '365-savings-banks'
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
 
+interface CheckedEmail {
+  id: string
+  day: string
+  subject: string
+  result: string
+}
+
 interface Props {
   challenge: Challenge
   run: Run
@@ -42,6 +49,8 @@ export function Import({ challenge, run, onDone }: Props) {
   const [banks, setBanks] = useState(() => localStorage.getItem(BANKS_KEY) ?? 'slice')
   const [connected, setConnected] = useState(isConnected)
   const [status, setStatus] = useState('')
+  const [checkedEmails, setCheckedEmails] = useState<CheckedEmail[]>([])
+  const results = useRef<HTMLDivElement>(null)
   const [locked, setLocked] = useState<StatementFile[]>([])
   const [password, setPassword] = useState('')
   const [parsed, setParsed] = useState<ParsedStatement | null>(null)
@@ -86,10 +95,13 @@ export function Import({ challenge, run, onDone }: Props) {
       setError(messageOf(e))
     } finally {
       setBusy(false)
+      // The result is below both cards, so bring it into view.
+      requestAnimationFrame(() => results.current?.scrollIntoView({ block: 'start' }))
     }
   }
 
   function startOver() {
+    setCheckedEmails([])
     setParsed(null)
     setPicked(new Set())
     setLocked([])
@@ -100,13 +112,24 @@ export function Import({ challenge, run, onDone }: Props) {
     work('Checking your Gmail…', async () => {
       startOver()
       localStorage.setItem(BANKS_KEY, banks)
-      const { files, alerts } = await fetchBankEmails(banks)
-      const payments = alerts.map(parseAlert).filter((a) => a !== null)
+      const { files, emails } = await fetchBankEmails(banks)
+      const payments: ImportedTransaction[] = []
+      const seen = emails.map((e): CheckedEmail => {
+        const { id, day, subject } = e
+        if (e.files.length) return { id, day, subject, result: `Statement: ${e.files.join(', ')}` }
+        const payment = parseAlert(e)
+        if (!payment) return { id, day, subject, result: 'No single payment named in this email' }
+        payments.push(payment)
+        const amount = payment.amountPaise / 100
+        const usable = Number.isInteger(amount) && amount >= 1 && amount <= ENTRY_COUNT
+        return { id, day, subject, result: `Payment of ₹${amount}${usable ? '' : ', which is not a number from 1 to 365'}` }
+      })
+      setCheckedEmails(seen)
       setConnected(true)
       setStatus(
-        files.length || payments.length
-          ? `Gmail: ${files.length} statement ${files.length === 1 ? 'file' : 'files'} and ${payments.length} payment ${payments.length === 1 ? 'email' : 'emails'} found.`
-          : 'No statements or payment emails were found from that sender. Try the exact address your bank uses.',
+        emails.length
+          ? `Checked ${emails.length} ${emails.length === 1 ? 'email' : 'emails'}: ${files.length} statement ${files.length === 1 ? 'file' : 'files'} and ${payments.length} ${payments.length === 1 ? 'payment' : 'payments'} found.`
+          : `Your Gmail has no recent emails from “${banks}”. Open an email from your bank, copy the sender’s address, and use it above.`,
       )
       await read(files, undefined, payments)
     })
@@ -219,9 +242,25 @@ export function Import({ challenge, run, onDone }: Props) {
         </p>
       </section>
 
-      <p role="status" className="text-sm break-words empty:hidden">
-        {status}
-      </p>
+      <div ref={results} className="scroll-mt-4 space-y-3">
+        <p role="status" className="font-medium break-words empty:hidden">
+          {status}
+        </p>
+        {checkedEmails.length > 0 && (
+          <details className="card" open={!parsed}>
+            <summary className="cursor-pointer font-medium">Emails checked ({checkedEmails.length})</summary>
+            <ul className="mt-2 divide-y divide-line">
+              {checkedEmails.map((e) => (
+                <li key={e.id} className="py-3 text-sm break-words">
+                  <span className="font-medium">{e.subject || 'No subject'}</span>{' '}
+                  <span className="text-soft">{formatDay(e.day)}</span>
+                  <span className="block">{e.result}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
       {locked.length > 0 && (
         <form
           className="card flex items-end gap-3"
@@ -262,7 +301,7 @@ export function Import({ challenge, run, onDone }: Props) {
             {parsed.unreadable > 0 && ` ${parsed.unreadable} rows could not be read, so check those yourself.`}
           </p>
           {ready.length === 0 ? (
-            <p>No new payments match an unused number.</p>
+            <p>None of these is a whole amount from ₹1 to ₹365 for a number you still need.</p>
           ) : (
             <>
               <ul className="divide-y divide-line">

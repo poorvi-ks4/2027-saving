@@ -127,7 +127,7 @@ export function buildQuery(banks: string, kind: 'statements' | 'alerts'): string
   const from = senders.map((s) => `from:"${s}"`).join(' ')
   return kind === 'statements'
     ? `{${from}} {filename:pdf filename:csv} newer_than:400d`
-    : `{${from}} -has:attachment newer_than:60d`
+    : `{${from}} newer_than:60d`
 }
 
 interface Part {
@@ -177,7 +177,12 @@ async function search(query: string, limit: number, access: string): Promise<Mes
   return messages
 }
 
-export async function fetchBankEmails(banks: string): Promise<{ files: StatementFile[]; alerts: AlertEmail[] }> {
+export interface BankEmail extends AlertEmail {
+  /** Names of the statement files attached to it. */
+  files: string[]
+}
+
+export async function fetchBankEmails(banks: string): Promise<{ files: StatementFile[]; emails: BankEmail[] }> {
   const statementQuery = buildQuery(banks, 'statements')
   const access = await connectGmail()
   const [withFiles, plain] = await Promise.all([
@@ -194,11 +199,14 @@ export async function fetchBankEmails(banks: string): Promise<{ files: Statement
       }),
     ),
   )
-  const alerts = plain.map((m) => ({
+  // The two searches overlap, so keep each email once.
+  const all = [...new Map([...withFiles, ...plain].map((m) => [m.id, m])).values()]
+  const emails = all.map((m) => ({
     id: m.id,
     day: toInputDateTime(new Date(Number(m.internalDate))).slice(0, 10),
     subject: m.payload?.headers?.find((h) => h.name.toLowerCase() === 'subject')?.value ?? '',
     body: readBody(m.payload ?? {}),
+    files: findStatementParts(m.payload ?? {}).map((part) => part.filename!),
   }))
-  return { files, alerts }
+  return { files, emails: emails.sort((a, b) => b.day.localeCompare(a.day)) }
 }
