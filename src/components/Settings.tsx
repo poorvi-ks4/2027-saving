@@ -1,0 +1,114 @@
+import { type ChangeEvent, type FormEvent, useState } from 'react'
+import { type Challenge, getProgress, renameChallenge } from '../domain/challenge'
+import { rupees } from '../domain/format'
+import { download } from '../download'
+import { deserialise, serialise } from '../storage/repository'
+import type { Run } from '../useChallenge'
+
+interface Props {
+  challenge: Challenge
+  run: Run
+  replace: (next: Challenge | null) => Promise<string | null>
+  onDone: (message: string) => void
+}
+
+export function Settings({ challenge, run, replace, onDone }: Props) {
+  const [name, setName] = useState(challenge.name)
+  const [startDate, setStartDate] = useState(challenge.startDate)
+  const [error, setError] = useState<string | null>(null)
+
+  async function finish(work: Promise<string | null>, message: string) {
+    const problem = await work
+    setError(problem)
+    if (!problem) onDone(message)
+    return !problem
+  }
+
+  function save(e: FormEvent) {
+    e.preventDefault()
+    void finish(run((c) => renameChallenge(c, name, startDate)), 'Challenge details saved.')
+  }
+
+  async function restore(e: ChangeEvent<HTMLInputElement>) {
+    const input = e.target
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      const next = deserialise(await file.text())
+      const p = getProgress(next)
+      const summary = `“${next.name}” has ${p.completedCount} completed numbers and ${rupees(p.savedRupees)} saved.`
+      if (confirm(`${summary} Replace everything in this browser with it?`)) {
+        if (await finish(replace(next), 'Backup restored.')) {
+          setName(next.name)
+          setStartDate(next.startDate)
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That file could not be read.')
+    } finally {
+      input.value = ''
+    }
+  }
+
+  async function erase() {
+    if (!confirm('Delete all savings records from this browser? Only a backup file can bring them back.')) return
+    if (await finish(replace(null), 'All data deleted.')) location.hash = 'dashboard'
+  }
+
+  return (
+    <div className="max-w-xl space-y-5">
+      {error && (
+        <p role="alert" className="rounded-lg bg-alert p-3 text-on-alert">
+          {error}
+        </p>
+      )}
+      <form className="card space-y-4" onSubmit={save}>
+        <label className="block text-sm font-medium">
+          Challenge name
+          <input className="field" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label className="block text-sm font-medium">
+          Start date (optional)
+          <input className="field" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        </label>
+        <button className="btn-main">Save details</button>
+      </form>
+
+      <section className="card space-y-4">
+        <h3 className="font-bold">Backup</h3>
+        <p>
+          Your records are kept only in this browser on this device. Clearing browser data deletes them, so download a
+          backup now and then.
+        </p>
+        <button
+          className="btn-main"
+          onClick={() => download('365-savings-backup.json', serialise(challenge), 'application/json')}
+        >
+          Download backup
+        </button>
+        <label className="block text-sm font-medium">
+          Restore from a backup file
+          <input className="field" type="file" accept="application/json,.json" onChange={(e) => void restore(e)} />
+        </label>
+      </section>
+
+      <section className="card space-y-4">
+        <h3 className="font-bold">Bank accounts</h3>
+        <p>
+          This app is not connected to any bank. You can{' '}
+          <a className="font-medium text-brand underline" href="#import">
+            add deposits from any bank’s statement
+          </a>{' '}
+          or confirm each one yourself.
+        </p>
+      </section>
+
+      <section className="card space-y-4">
+        <h3 className="font-bold">Delete data</h3>
+        <button className="btn" onClick={() => void erase()}>
+          Delete all data
+        </button>
+      </section>
+    </div>
+  )
+}

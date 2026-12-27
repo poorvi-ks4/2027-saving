@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#eef2f1, #0f1816);
+  --card: light-dark(#ffffff, #172321);
+  --ink: light-dark(#14302a, #e4eeea);
+  --soft: light-dark(#4d645e, #a0b5ae);
+  --line: light-dark(#cfdad6, #2d3f3a);
+  --brand: light-dark(#0f6b5c, #5fc9b3);
+  --on-brand: light-dark(#ffffff, #08201b);
+  --wait: light-dark(#cfe6df, #1f453c);
+  --on-wait: light-dark(#0c4a40, #c3eadf);
+  --alert: light-dark(#fbd9d1, #54231a);
+  --on-alert: light-dark(#8a2a14, #ffc3b5);
+}
+
+@theme {
+  /* Banner green and gold look the same in light and dark. */
+  --color-pine: #0c4a40;
+  --color-marigold: #f6c453;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-wait: var(--wait);
+  --color-on-wait: var(--on-wait);
+  --color-alert: var(--alert);
+  --color-on-alert: var(--on-alert);
+}
+
+@layer base {
+  body { @apply bg-page text-ink antialiased; }
+  button { @apply cursor-pointer disabled:cursor-not-allowed disabled:opacity-50; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+}
+
+@layer components {
+  .on-pine:focus-visible { outline-color: #fff; }
+  .btn { @apply min-h-11 rounded-lg border border-line bg-card px-4 py-2 font-medium hover:border-brand; }
+  .btn-gold { @apply min-h-11 rounded-lg bg-marigold px-4 py-2 font-semibold text-pine hover:brightness-105; }
+  .btn-pine { @apply min-h-11 rounded-lg border border-white/50 px-4 py-2 font-semibold text-white hover:border-white; }
+  .btn-main { @apply min-h-11 rounded-lg bg-brand px-4 py-2 font-semibold text-on-brand hover:opacity-90; }
+  .card { @apply rounded-xl border border-line bg-card p-4 sm:p-6; }
+  .field { @apply mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-line bg-page px-3 py-2 text-base text-ink; }
+}
