@@ -75,8 +75,10 @@ export function Import({ challenge, run, onDone }: Props) {
     const result = await readStatements(files, secret)
     const merged = addAlerts(mergeStatements(secret && parsed ? [parsed, result] : [result]), alerts)
     setLocked(result.locked)
-    if (secret && result.locked.length) setError('That password did not open every file.')
-    else if (result.failed.length) setError(`No payments could be read from ${result.failed.join(', ')}. The file may be damaged or scanned.`)
+    if (result.unsupported.length)
+      setError(`${result.unsupported.join(', ')} is password-protected or an older Excel file, which this app cannot open. Ask your bank for the PDF instead.`)
+    else if (secret && result.locked.length) setError('That password did not open every file.')
+    else if (result.failed.length) setError(`No payments could be read from ${result.failed.join(', ')}. The file may be damaged or scanned, or its columns may have unusual headings.`)
     if (!result.locked.length) setPassword('')
     if (!merged.transactions.length) return
     setParsed(merged)
@@ -210,7 +212,7 @@ export function Import({ challenge, run, onDone }: Props) {
           </div>
           <p className="text-sm text-soft">
             You sign in on Google’s page. The app can read mail but not send, change or delete it, and it only looks for
-            emails from the banks you name.
+            emails from the banks you name, and statement files that name them.
           </p>
         </form>
       </section>
@@ -219,16 +221,16 @@ export function Import({ challenge, run, onDone }: Props) {
         <h3 className="font-bold">From a file</h3>
         <ol className="list-decimal space-y-1 pl-5">
           <li>Open the app or website of any bank you save with.</li>
-          <li>Download your account statement as a PDF or CSV.</li>
+          <li>Download your account statement as a PDF, Excel or CSV file.</li>
           <li>Choose that file here.</li>
         </ol>
         <p className="text-sm text-soft">In Slice: Accounts, then Passbook, then Download Statement.</p>
         <label className="block text-sm font-medium">
-          Statement file (PDF or CSV)
+          Statement file (PDF, Excel or CSV)
           <input
             className="field"
             type="file"
-            accept=".pdf,.csv,application/pdf,text/csv"
+            accept=".pdf,.csv,.xlsx,.xls,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             disabled={busy}
             onChange={(e) => {
               const next = e.target.files?.[0]

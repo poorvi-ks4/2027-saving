@@ -1,6 +1,6 @@
 import type { ImportedTransaction, ParsedStatement } from './transactionSource'
 
-/** Turns statement text or CSV into transactions. Pure: no files, no network, no logging. */
+/** Turns statement text or tables into transactions. Pure: no files, no network, no logging. */
 
 interface Row {
   day: string
@@ -169,8 +169,18 @@ function parseCsvCells(text: string): string[][] {
   return rows
 }
 
-export function parseStatementCsv(text: string): ParsedStatement {
-  const cells = parseCsvCells(text.replace(/^\uFEFF/, ''))
+/** Excel stores a date as days since 30 December 1899. */
+function readDateCell(cell: string): string | null {
+  const date = readDate(cell)
+  if (date) return date.day
+  const serial = /^\d{5}(\.\d+)?$/.test(cell) ? Math.floor(Number(cell)) : 0
+  return serial ? new Date(Date.UTC(1899, 11, 30 + serial)).toISOString().slice(0, 10) : null
+}
+
+export const parseStatementCsv = (text: string) => parseStatementTable(parseCsvCells(text.replace(/^\uFEFF/, '')))
+
+/** Reads rows of cells, from CSV or Excel, using the column headings. */
+export function parseStatementTable(cells: string[][]): ParsedStatement {
   const headerAt = cells.findIndex((r) => r.some((c) => /date/i.test(c)) && r.some((c) => /amount|debit|credit|withdraw|deposit/i.test(c)))
   if (headerAt < 0) return { transactions: [], unreadable: 0 }
   const header = cells[headerAt]!
@@ -185,14 +195,20 @@ export function parseStatementCsv(text: string): ParsedStatement {
     reference: column(/ref|utr|transaction id|txn id/i),
     status: column(/status/i),
   }
+  if (at.out >= 0 && at.out === at.in) {
+    // One "Debit/Credit" column holds either the direction or a signed amount.
+    if (at.amount >= 0) at.type = at.out
+    else at.amount = at.out
+    at.out = at.in = -1
+  }
   const description = header.flatMap((h, i) => (/desc|narration|particular|detail|remark|status/i.test(h) ? [i] : []))
 
   const rows: Row[] = []
   let unreadable = 0
   for (const r of cells.slice(headerAt + 1)) {
     const get = (i: number) => (i >= 0 ? (r[i] ?? '') : '')
-    const date = readDate(get(at.date))
-    if (!date) continue
+    const day = readDateCell(get(at.date))
+    if (!day) continue
     const out = toPaise(get(at.out))
     const credited = toPaise(get(at.in))
     const amountText = get(at.amount)
@@ -213,7 +229,7 @@ export function parseStatementCsv(text: string): ParsedStatement {
     }
     const text = description.map(get).filter(Boolean).join(' ')
     rows.push({
-      day: date.day,
+      day,
       amountPaise,
       balancePaise: get(at.balance) ? toPaise(get(at.balance)) : null,
       direction,

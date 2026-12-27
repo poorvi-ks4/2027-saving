@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildQuery, decodeBase64Url, findStatementParts } from './gmail'
+import { buildQuery, decodeBase64Url, findStatementParts, isFromBank } from './gmail'
 import { parseStatementText } from './parseStatement'
 import { parseAlert } from './parseAlert'
 import { addAlerts, mergeStatements } from './readStatements'
@@ -7,17 +7,26 @@ import { addAlerts, mergeStatements } from './readStatements'
 describe('Gmail search', () => {
   it('looks only at statement files from the named banks', () => {
     expect(buildQuery('slice, HDFC Bank', 'statements')).toBe(
-      '{from:"slice" from:"HDFC Bank"} {filename:pdf filename:csv} newer_than:400d',
+      '{from:"slice" from:"HDFC Bank" "slice" filename:"slice" "HDFC Bank" filename:"HDFC Bank"} {filename:pdf filename:csv filename:xlsx filename:xls} newer_than:400d',
     )
   })
   it('cannot be widened by typed search operators', () => {
-    expect(buildQuery('a" } in:anywhere -b', 'statements')).toBe('{from:"a in anywhere b"} {filename:pdf filename:csv} newer_than:400d')
+    expect(buildQuery('a" } in:anywhere -b', 'statements')).toBe('{from:"a in anywhere b" "a in anywhere b" filename:"a in anywhere b"} {filename:pdf filename:csv filename:xlsx filename:xls} newer_than:400d')
     expect(() => buildQuery(' , "" ', 'alerts')).toThrow(/bank/)
   })
-  it('finds nested PDF and CSV attachments and skips others', () => {
+  it('finds nested statement attachments and skips others', () => {
     const file = (filename: string, size = 10) => ({ filename, body: { size } })
-    const tree = { parts: [{ parts: [file('Dec.PDF')] }, file('logo.png'), file('a.csv'), file('huge.pdf', 99e6)] }
-    expect(findStatementParts(tree).map((p) => p.filename)).toEqual(['Dec.PDF', 'a.csv'])
+    const tree = { parts: [{ parts: [file('Dec.PDF')] }, file('logo.png'), file('a.csv'), file('b.xlsx'), file('huge.pdf', 99e6)] }
+    expect(findStatementParts(tree).map((p) => p.filename)).toEqual(['Dec.PDF', 'a.csv', 'b.xlsx'])
+  })
+  it('accepts a statement from a plain noreply sender, but not a passing mention', () => {
+    const email = (filename: string) => ({
+      id: '1',
+      internalDate: '1',
+      payload: { headers: [{ name: 'From', value: 'noreply <noreply@example.com>' }], parts: [{ filename, body: { size: 9 } }] },
+    })
+    expect(isFromBank(email('slice_statement.xlsx'), 'slice')).toBe(true)
+    expect(isFromBank(email('pizza-menu.pdf'), 'slice')).toBe(false)
   })
   it('decodes Gmail attachments', () => {
     expect([...decodeBase64Url('-_8')]).toEqual([251, 255])

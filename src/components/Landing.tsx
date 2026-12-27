@@ -13,7 +13,7 @@ const STEPS = [
 
 const DETAILS = [
   ['Short on money this week?', 'Pick a small number, or skip a few days. There is no order to follow and nothing to catch up on.'],
-  ['Which bank can I use?', 'Any bank. Download your statement as a PDF or CSV and add it here. You choose which payments were savings, and none is counted twice.'],
+  ['Which bank can I use?', 'Any bank. Download your statement as a PDF, Excel or CSV file and add it here. You choose which payments were savings, and none is counted twice.'],
   ['Made a mistake?', 'Edit or undo any deposit. The history keeps a record of every change.'],
   ['Who can see it?', 'There is no account to create. Your records stay in this browser, and you can download a backup.'],
 ] as const

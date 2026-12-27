@@ -41,7 +41,7 @@ const CLIENT_ID: string =
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages'
-const MAX_STATEMENTS = 15
+const MAX_STATEMENTS = 30
 const MAX_ALERTS = 100
 const MAX_BYTES = 10 * 1024 * 1024
 
@@ -118,15 +118,22 @@ async function call<T>(path: string, accessToken: string): Promise<T> {
 }
 
 /** Commas separate banks. Only letters, digits and address characters pass, so the search cannot be widened. */
-export function buildQuery(banks: string, kind: 'statements' | 'alerts'): string {
-  const senders = banks
+function bankNames(banks: string): string[] {
+  const names = banks
     .split(',')
     .map((b) => b.replace(/[^\p{L}\p{N}@._ -]/gu, ' ').replace(/(^|\s)-+/g, ' ').trim().replace(/\s+/g, ' '))
     .filter((b) => /[\p{L}\p{N}]/u.test(b))
-  if (!senders.length) throw new Error('Enter your bank’s name or the address it emails you from.')
-  const from = senders.map((s) => `from:"${s}"`).join(' ')
+  if (!names.length) throw new Error('Enter your bank’s name or the address it emails you from.')
+  return names
+}
+
+export function buildQuery(banks: string, kind: 'statements' | 'alerts'): string {
+  const names = bankNames(banks)
+  const from = names.map((n) => `from:"${n}"`).join(' ')
+  // Some banks send statements from a plain "noreply", so emails that mention the bank count too.
+  const mentions = names.map((n) => `"${n}" filename:"${n}"`).join(' ')
   return kind === 'statements'
-    ? `{${from}} {filename:pdf filename:csv} newer_than:400d`
+    ? `{${from} ${mentions}} {filename:pdf filename:csv filename:xlsx filename:xls} newer_than:400d`
     : `{${from}} newer_than:60d`
 }
 
@@ -138,7 +145,7 @@ interface Part {
 }
 
 export function findStatementParts(part: Part): Part[] {
-  const own = /\.(pdf|csv)$/i.test(part.filename ?? '') && (part.body?.size ?? 0) <= MAX_BYTES ? [part] : []
+  const own = /\.(pdf|csv|xlsx?)$/i.test(part.filename ?? '') && (part.body?.size ?? 0) <= MAX_BYTES ? [part] : []
   return [...own, ...(part.parts ?? []).flatMap(findStatementParts)]
 }
 
@@ -177,6 +184,16 @@ async function search(query: string, limit: number, access: string): Promise<Mes
   return messages
 }
 
+const headerOf = (m: Message, name: string) =>
+  m.payload?.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? ''
+
+/** True when the sender, subject or a statement's file name names the bank. A passing mention is not enough. */
+export function isFromBank(m: Message, banks: string): boolean {
+  const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  const places = [headerOf(m, 'from'), headerOf(m, 'subject'), ...findStatementParts(m.payload ?? {}).map((p) => p.filename!)]
+  return bankNames(banks).some((name) => places.some((place) => plain(place).includes(plain(name))))
+}
+
 export interface BankEmail extends AlertEmail {
   /** Names of the statement files attached to it. */
   files: string[]
@@ -185,10 +202,11 @@ export interface BankEmail extends AlertEmail {
 export async function fetchBankEmails(banks: string): Promise<{ files: StatementFile[]; emails: BankEmail[] }> {
   const statementQuery = buildQuery(banks, 'statements')
   const access = await connectGmail()
-  const [withFiles, plain] = await Promise.all([
+  const [found, plain] = await Promise.all([
     search(statementQuery, MAX_STATEMENTS, access),
     search(buildQuery(banks, 'alerts'), MAX_ALERTS, access),
   ])
+  const withFiles = found.filter((m) => isFromBank(m, banks))
   const files = await Promise.all(
     withFiles.flatMap((m) =>
       findStatementParts(m.payload ?? {}).map(async (part) => {
@@ -204,7 +222,7 @@ export async function fetchBankEmails(banks: string): Promise<{ files: Statement
   const emails = all.map((m) => ({
     id: m.id,
     day: toInputDateTime(new Date(Number(m.internalDate))).slice(0, 10),
-    subject: m.payload?.headers?.find((h) => h.name.toLowerCase() === 'subject')?.value ?? '',
+    subject: headerOf(m, 'subject'),
     body: readBody(m.payload ?? {}),
     files: findStatementParts(m.payload ?? {}).map((part) => part.filename!),
   }))

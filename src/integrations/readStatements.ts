@@ -1,5 +1,5 @@
 import type { StatementFile } from './gmail'
-import { parseStatementCsv, parseStatementText } from './parseStatement'
+import { parseStatementCsv, parseStatementTable, parseStatementText } from './parseStatement'
 import type { ImportedTransaction, ParsedStatement } from './transactionSource'
 
 export interface ReadResult extends ParsedStatement {
@@ -7,7 +7,11 @@ export interface ReadResult extends ParsedStatement {
   locked: StatementFile[]
   /** Names of files with no payments the app could read. */
   failed: string[]
+  /** Excel files that are password-protected or in the old .xls format. */
+  unsupported: string[]
 }
+
+const startsWith = (data: Uint8Array, ...bytes: number[]) => bytes.every((b, i) => data[i] === b)
 
 /** Overlapping statements repeat rows, so each payment is kept once. */
 export function mergeStatements(all: ParsedStatement[]): ParsedStatement {
@@ -28,6 +32,7 @@ export async function readStatements(files: StatementFile[], password?: string):
   const parsed: ParsedStatement[] = []
   const locked: StatementFile[] = []
   const failed: string[] = []
+  const unsupported: string[] = []
   for (const file of files) {
     try {
       let result: ParsedStatement
@@ -35,6 +40,12 @@ export async function readStatements(files: StatementFile[], password?: string):
         const { readPdfLines } = await import('./readPdf')
         // The PDF reader takes over the bytes it is given, so it gets a copy.
         result = parseStatementText(await readPdfLines(file.data.slice(), password))
+      } else if (startsWith(file.data, 0xd0, 0xcf, 0x11, 0xe0)) {
+        unsupported.push(file.name)
+        continue
+      } else if (startsWith(file.data, 0x50, 0x4b)) {
+        const { readXlsxSheets } = await import('./readXlsx')
+        result = mergeStatements((await readXlsxSheets(file.data)).map(parseStatementTable))
       } else result = parseStatementCsv(new TextDecoder().decode(file.data))
       if (result.transactions.length) parsed.push(result)
       else failed.push(file.name)
@@ -43,5 +54,5 @@ export async function readStatements(files: StatementFile[], password?: string):
       else failed.push(file.name)
     }
   }
-  return { ...mergeStatements(parsed), locked, failed }
+  return { ...mergeStatements(parsed), locked, failed, unsupported }
 }

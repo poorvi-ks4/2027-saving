@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseStatementCsv, parseStatementText } from '../integrations/parseStatement'
+import { parseStatementCsv, parseStatementTable, parseStatementText } from '../integrations/parseStatement'
 import { deserialise, serialise } from '../storage/repository'
 import { createChallenge, getNumber, getProgress, undoDeposit } from './challenge'
 import { importDeposits, matchTransactions, setIgnored } from './importMatch'
@@ -117,4 +117,19 @@ describe('matching', () => {
     expect(states(c)[1]?.[1]).toBe('ignored')
     expect(states(setIgnored(c, key, false))[1]?.[1]).toBe('ready')
   })
+})
+
+it('reads Excel tables with day-number dates and one debit/credit column', () => {
+  const direction = parseStatementTable([
+    ['Statement for', 'December'],
+    ['Transaction Date', 'Details', 'Debit/Credit', 'Amount', 'Balance'],
+    ['46383', 'Atom', 'Debit', '159', '841'],
+    ['27 Dec 2026, 08:20 PM', 'Salary', 'Credit', '25.5', '866.5'],
+  ])
+  expect(direction.transactions.map((t) => [t.day, t.amountPaise, t.direction])).toEqual([
+    ['2026-12-27', 15900, 'out'],
+    ['2026-12-27', 2550, 'in'],
+  ])
+  const signed = parseStatementTable([['Date', 'Details', 'Debit/Credit'], ['27/12/2026', 'Atom', '-7']])
+  expect(signed.transactions[0]).toMatchObject({ amountPaise: 700, direction: 'out' })
 })

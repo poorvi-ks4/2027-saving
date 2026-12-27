@@ -30,13 +30,13 @@ have separate records. Use **Settings → Download backup** regularly.
 
 - `src/domain/challenge.ts`: all rules and calculations, as pure functions
 - `src/storage/repository.ts`: storage interface and the browser implementation
-- `src/integrations/`: reads PDF and CSV statements on the device
+- `src/integrations/`: reads PDF, Excel (.xlsx) and CSV statements on the device
 - `src/domain/importMatch.ts`: pairs statement rows with challenge numbers
 - `src/components/`: screens
 
 ## Statement import
 
-Download a PDF or CSV statement from any bank and choose it on the Import screen. (In Slice: **Accounts →
+Download a PDF, Excel (.xlsx) or CSV statement from any bank and choose it on the Import screen. (In Slice: **Accounts →
 Passbook → Download Statement**.) The
 file is read in the browser and never uploaded or stored; only the rows you confirm are saved. The reader
 handles common bank layouts, but has been tested only with made-up statements, not real ones. Scanned pages cannot be read.
