@@ -51,7 +51,8 @@ Google's read-only Gmail permission. The access token stays in memory and is nev
 2. Set up the OAuth consent screen as **External**, leave it in **Testing**, and add your Gmail address as a test user.
 3. Create an OAuth client ID of type **Web application**. Under authorised JavaScript origins, add
    `http://localhost:5173` and the address of the hosted app.
-4. Put the client ID in `.env.local` as `VITE_GOOGLE_CLIENT_ID=...` and restart. Set the same variable on the host.
+4. Paste the client ID on the Import screen, which saves it in that browser. To set it for every browser instead,
+   put it in `.env.local` as `VITE_GOOGLE_CLIENT_ID=...` and restart. Set the same variable on the host.
 
 ## Status
 

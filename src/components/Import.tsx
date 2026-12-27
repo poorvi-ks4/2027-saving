@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { Challenge } from '../domain/challenge'
 import { formatDay, rupees } from '../domain/format'
 import { importDeposits, type Match, matchTransactions, type MatchState, setIgnored } from '../domain/importMatch'
-import { disconnectGmail, fetchBankEmails, gmailConfigured, isConnected, loadGoogle, type StatementFile } from '../integrations/gmail'
+import { clearClientId, disconnectGmail, fetchBankEmails, hasOwnClientId, isConnected, isGmailConfigured, loadGoogle, saveClientId, type StatementFile } from '../integrations/gmail'
 import { parseAlert } from '../integrations/parseAlert'
 import { addAlerts, mergeStatements, readStatements } from '../integrations/readStatements'
 import type { ImportedTransaction, ParsedStatement } from '../integrations/transactionSource'
@@ -40,6 +40,8 @@ interface Props {
 
 export function Import({ challenge, run, onDone }: Props) {
   const [banks, setBanks] = useState(() => localStorage.getItem(BANKS_KEY) ?? 'slice')
+  const [configured, setConfigured] = useState(isGmailConfigured)
+  const [newId, setNewId] = useState('')
   const [connected, setConnected] = useState(isConnected)
   const [status, setStatus] = useState('')
   const [locked, setLocked] = useState<StatementFile[]>([])
@@ -58,8 +60,8 @@ export function Import({ challenge, run, onDone }: Props) {
   const total = chosen.reduce((sum, m) => sum + m.number, 0)
 
   useEffect(() => {
-    if (gmailConfigured) loadGoogle().catch((e) => setError(messageOf(e)))
-  }, [])
+    if (configured) loadGoogle().catch((e) => setError(messageOf(e)))
+  }, [configured])
 
   /** Reads files into the list. With a password, it adds to what is already there. */
   async function read(files: StatementFile[], secret?: string, alerts: ImportedTransaction[] = []) {
@@ -153,7 +155,7 @@ export function Import({ challenge, run, onDone }: Props) {
     <div className="max-w-2xl space-y-5">
       <section className="card space-y-4">
         <h3 className="font-bold">From your Gmail</h3>
-        {gmailConfigured ? (
+        {configured ? (
           <form
             className="space-y-4"
             onSubmit={(e: FormEvent) => {
@@ -162,12 +164,12 @@ export function Import({ challenge, run, onDone }: Props) {
             }}
           >
             <label className="block text-sm font-medium">
-              Bank name or email address (use commas for more than one)
+              Your bank’s name or email address (use commas for more than one)
               <input className="field" required maxLength={200} value={banks} onChange={(e) => setBanks(e.target.value)} />
             </label>
             <div className="flex flex-wrap gap-3">
               <button className="btn-main" disabled={busy}>
-                Check my Gmail
+                {connected ? 'Check my Gmail' : 'Continue with Google'}
               </button>
               {connected && (
                 <button
@@ -190,9 +192,72 @@ export function Import({ challenge, run, onDone }: Props) {
               You sign in on Google’s page. The app can read mail but not send, change or delete it, and it only looks for
               emails from the banks you name.
             </p>
+            {hasOwnClientId() && (
+              <button
+                type="button"
+                className="min-h-11 text-sm underline"
+                disabled={busy}
+                onClick={() => {
+                  clearClientId()
+                  setConnected(false)
+                  setConfigured(false)
+                }}
+              >
+                Change the Google client ID
+              </button>
+            )}
           </form>
         ) : (
-          <p className="text-soft">Gmail is not set up yet. Until then, choose a statement file below.</p>
+          <form
+            className="space-y-4"
+            onSubmit={(e: FormEvent) => {
+              e.preventDefault()
+              try {
+                saveClientId(newId)
+                setConfigured(true)
+                setNewId('')
+                setError(null)
+              } catch (problem) {
+                setError(messageOf(problem))
+              }
+            }}
+          >
+            <p>Google sign-in needs a one-time setup. You only do this once in this browser.</p>
+            <ol className="list-decimal space-y-2 pl-5">
+              <li>
+                Open{' '}
+                <a
+                  className="font-medium text-brand underline"
+                  href="https://console.cloud.google.com"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Google Cloud Console
+                </a>{' '}
+                with the Gmail account your bank writes to, and create a project.
+              </li>
+              <li>Search for Gmail API and enable it.</li>
+              <li>Set up the OAuth consent screen as External, and add your own address as a test user.</li>
+              <li>
+                Create an OAuth client ID of type Web application. Under Authorised JavaScript origins, add{' '}
+                <code className="font-semibold break-all">{location.origin}</code>
+              </li>
+              <li>Paste the client ID here. Never paste the client secret.</li>
+            </ol>
+            <label className="block text-sm font-medium">
+              Google client ID
+              <input
+                className="field"
+                required
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="….apps.googleusercontent.com"
+                value={newId}
+                onChange={(e) => setNewId(e.target.value)}
+              />
+            </label>
+            <button className="btn-main">Save and turn on sign-in</button>
+          </form>
         )}
       </section>
 

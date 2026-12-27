@@ -32,8 +32,24 @@ declare global {
 }
 
 /** Public by design: a client ID identifies the app and is not a secret. */
-const CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
-export const gmailConfigured = CLIENT_ID !== ''
+const BUILT_IN_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
+const ID_KEY = '365-savings-google-client-id'
+const clientId = () => BUILT_IN_ID || (localStorage.getItem(ID_KEY) ?? '')
+
+export const isGmailConfigured = () => clientId() !== ''
+/** True when the ID was typed into this browser, so it can be changed here. */
+export const hasOwnClientId = () => !BUILT_IN_ID && isGmailConfigured()
+
+export function saveClientId(value: string) {
+  const id = value.trim()
+  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id))
+    throw new Error('That is not a client ID. It ends in .apps.googleusercontent.com. Do not paste the client secret.')
+  localStorage.setItem(ID_KEY, id)
+}
+export function clearClientId() {
+  token = null
+  localStorage.removeItem(ID_KEY)
+}
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me/messages'
@@ -71,7 +87,7 @@ export function connectGmail(): Promise<string> {
     if (!oauth) return reject(new Error('Google sign-in has not loaded yet. Try again in a moment.'))
     oauth
       .initTokenClient({
-        client_id: CLIENT_ID,
+        client_id: clientId(),
         scope: SCOPE,
         callback: (r) => {
           if (!r.access_token || !oauth.hasGrantedAllScopes(r, SCOPE))
