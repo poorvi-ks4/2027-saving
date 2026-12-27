@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Board } from './components/Board'
+import { Calendar } from './components/Calendar'
 import { Dashboard, Summary } from './components/Dashboard'
 import { History } from './components/History'
 import { Import } from './components/Import'
@@ -10,10 +11,18 @@ import { download } from './download'
 import { browserRepository, STORAGE_KEY } from './storage/repository'
 import { useChallenge } from './useChallenge'
 
-const TABS = { dashboard: 'Dashboard', numbers: 'Numbers', import: 'Import', history: 'History', settings: 'Settings' }
+const TABS = {
+  dashboard: 'Dashboard',
+  numbers: 'Numbers',
+  calendar: 'Calendar',
+  import: 'Import',
+  history: 'History',
+  settings: 'Settings',
+}
 type Tab = keyof typeof TABS
 const HEADINGS: Record<Exclude<Tab, 'dashboard'>, string> = {
   numbers: 'Choose any unused number',
+  calendar: 'Savings calendar',
   import: 'Add from your bank',
   history: 'Deposit history',
   settings: 'Settings',
@@ -82,13 +91,13 @@ export function App() {
                 {challenge.name}
               </a>
             </h1>
-            <nav aria-label="Main" className="grid w-full grid-cols-3 gap-1 sm:flex sm:w-auto">
+            <nav aria-label="Main" className="grid w-full grid-cols-4 gap-1 md:flex md:w-auto">
               {[['welcome', 'Home'], ...Object.entries(TABS)].map(([id, label]) => (
                 <a
                   key={id}
                   href={`#${id}`}
                   aria-current={tab === id ? 'page' : undefined}
-                  className="on-pine flex min-h-11 items-center justify-center rounded-lg px-1 text-sm font-medium text-white/85 hover:text-white aria-[current]:bg-white/15 aria-[current]:text-marigold sm:px-3"
+                  className="on-pine flex min-h-11 items-center justify-center rounded-lg px-1 text-sm font-medium text-white/85 hover:text-white aria-[current]:bg-white/15 aria-[current]:text-marigold md:px-3"
                 >
                   {label}
                 </a>
@@ -106,6 +115,7 @@ export function App() {
       <main className="mx-auto max-w-5xl px-4 pt-6 sm:px-6">
         {tab === 'dashboard' && <Dashboard challenge={challenge} onOpen={setOpen} />}
         {tab === 'numbers' && <Board challenge={challenge} onOpen={setOpen} />}
+        {tab === 'calendar' && <Calendar challenge={challenge} onOpen={setOpen} />}
         {tab === 'import' && <Import challenge={challenge} run={run} onDone={setMessage} />}
         {tab === 'history' && <History challenge={challenge} onOpen={setOpen} />}
         {tab === 'settings' && <Settings challenge={challenge} run={run} replace={replace} onDone={setMessage} />}

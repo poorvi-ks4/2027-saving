@@ -56,7 +56,7 @@ To use another project, enable its Gmail API, create a **Web application** clien
 
 ## Status
 
-Built: landing page (at the plain address), dashboard, number board, manual confirmation, history, edit and undo with a change log, CSV export,
+Built: landing page (at the plain address), dashboard, number board, monthly calendar, manual confirmation, history, edit and undo with a change log, CSV export,
 backup and restore, phone install, and statement import.
 
 Not built: sign-in and cloud sync, reports, pausing, and multiple challenge years. There is no direct bank
