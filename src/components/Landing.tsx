@@ -32,7 +32,7 @@ export function Landing({ challenge }: { challenge: Challenge }) {
 
   async function signIn() {
     try {
-      await connectGmail()
+      if (!isConnected()) await connectGmail()
       location.hash = 'import'
     } catch (e) {
       setProblem(e instanceof Error ? e.message : 'Google sign-in did not work.')

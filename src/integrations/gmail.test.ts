@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { buildQuery, decodeBase64Url, findStatementParts, isFromBank } from './gmail'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildQuery, decodeBase64Url, dropCopies, findStatementParts, isFromBank } from './gmail'
 import { parseStatementText } from './parseStatement'
 import { parseAlert } from './parseAlert'
 import { addAlerts, mergeStatements } from './readStatements'
@@ -69,5 +69,91 @@ describe('payment emails', () => {
     const statement = parseStatementText(['27-12-2026 Atom 159.00 900.00'])
     const alerts = [read('₹159 debited')!, read('₹25 debited')!]
     expect(addAlerts(statement, alerts).transactions.map((t) => t.amountPaise)).toEqual([15900, 2500])
+  })
+})
+
+describe('several Gmail accounts', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  /** A pretend Google where each sign-in picks the next address and each mailbox holds one payment email. */
+  async function setUp(addresses: string[]) {
+    const store = new Map<string, string>()
+    const expired = new Set<string>()
+    const asked: unknown[] = []
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    })
+    const oauth2 = {
+      initTokenClient: (o: { callback: (r: object) => void }) => ({
+        requestAccessToken: (options: unknown) => {
+          asked.push(options)
+          o.callback({ access_token: addresses.shift(), expires_in: 3600 })
+        },
+      }),
+      hasGrantedAllScopes: () => true,
+      revoke: (_: string, done: () => void) => done(),
+    }
+    vi.stubGlobal('window', { google: { accounts: { oauth2 } } })
+    vi.stubGlobal('fetch', async (url: string, init: { headers: { Authorization: string } }) => {
+      const email = init.headers.Authorization.slice(7)
+      if (expired.has(email)) return new Response('', { status: 401 })
+      const { pathname } = new URL(url)
+      if (pathname.endsWith('/profile')) return Response.json({ emailAddress: email })
+      if (pathname.endsWith('/messages')) return Response.json({ messages: [{ id: `m-${email}` }] })
+      const headers = [
+        { name: 'From', value: 'slice <a@slice.example>' },
+        { name: 'Subject', value: `Paid from ${email}` },
+      ]
+      return Response.json({ id: `m-${email}`, internalDate: '1', payload: { headers } })
+    })
+    return { gmail: await import('./gmail'), expired, asked }
+  }
+
+  it('adds accounts and checks them together', async () => {
+    const { gmail, asked } = await setUp(['a@x.com', 'b@x.com', 'a@x.com'])
+    await gmail.connectGmail()
+    await gmail.connectGmail()
+    await gmail.connectGmail('a@x.com')
+    expect(asked).toEqual([
+      { prompt: 'select_account' },
+      { prompt: 'select_account' },
+      { prompt: '', login_hint: 'a@x.com' },
+    ])
+    expect(gmail.listAccounts()).toEqual([{ email: 'a@x.com', live: true }, { email: 'b@x.com', live: true }])
+    const { emails, problems } = await gmail.fetchBankEmails('slice')
+    expect(emails.map((e) => e.account)).toEqual(['a@x.com', 'b@x.com'])
+    expect(problems).toEqual([])
+    await gmail.disconnectGmail('a@x.com')
+    expect(gmail.listAccounts()).toEqual([{ email: 'b@x.com', live: true }])
+  })
+
+  it('still checks the others when one expires, and says which was missed', async () => {
+    const { gmail, expired } = await setUp(['a@x.com', 'b@x.com'])
+    await gmail.connectGmail()
+    await gmail.connectGmail()
+    expired.add('a@x.com')
+    const { emails, problems } = await gmail.fetchBankEmails('slice')
+    expect(emails.map((e) => e.account)).toEqual(['b@x.com'])
+    expect(problems).toEqual([expect.stringMatching(/^a@x\.com was not checked.*expired/)])
+    expect(gmail.listAccounts()[0]).toEqual({ email: 'a@x.com', live: false })
+    // It stays listed, so the next check mentions it too.
+    expect((await gmail.fetchBankEmails('slice')).problems).toHaveLength(1)
+    expired.add('b@x.com')
+    await expect(gmail.fetchBankEmails('slice')).rejects.toThrow(/a@x\.com.*b@x\.com/)
+  })
+
+  it('keeps a forwarded email once, but repeats within one account', () => {
+    const email = { day: '2026-12-27', subject: 'Paid', body: '₹5 paid', files: [] }
+    const list = [
+      { ...email, id: '1', account: 'a' },
+      { ...email, id: '2', account: 'b' },
+      { ...email, id: '3', account: 'a' },
+    ]
+    expect(dropCopies(list).map((e) => e.id)).toEqual(['1', '3'])
   })
 })

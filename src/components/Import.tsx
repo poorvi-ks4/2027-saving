@@ -2,7 +2,15 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { type Challenge, ENTRY_COUNT } from '../domain/challenge'
 import { formatDay, rupees } from '../domain/format'
 import { importDeposits, type Match, matchTransactions, type MatchState, setIgnored } from '../domain/importMatch'
-import { disconnectGmail, fetchBankEmails, isConnected, loadGoogle, type StatementFile } from '../integrations/gmail'
+import {
+  connectGmail,
+  disconnectGmail,
+  fetchBankEmails,
+  isConnected,
+  listAccounts,
+  loadGoogle,
+  type StatementFile,
+} from '../integrations/gmail'
 import { parseAlert } from '../integrations/parseAlert'
 import { addAlerts, mergeStatements, readStatements } from '../integrations/readStatements'
 import type { ImportedTransaction, ParsedStatement } from '../integrations/transactionSource'
@@ -34,6 +42,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something w
 
 interface CheckedEmail {
   id: string
+  account: string
   day: string
   subject: string
   result: string
@@ -47,7 +56,8 @@ interface Props {
 
 export function Import({ challenge, run, onDone }: Props) {
   const [banks, setBanks] = useState(() => localStorage.getItem(BANKS_KEY) ?? 'slice')
-  const [connected, setConnected] = useState(isConnected)
+  const [accounts, setAccounts] = useState(listAccounts)
+  const connected = accounts.some((a) => a.live)
   const [status, setStatus] = useState('')
   const [checkedEmails, setCheckedEmails] = useState<CheckedEmail[]>([])
   const results = useRef<HTMLDivElement>(null)
@@ -97,6 +107,7 @@ export function Import({ challenge, run, onDone }: Props) {
       setError(messageOf(e))
     } finally {
       setBusy(false)
+      setAccounts(listAccounts())
       // The result is below both cards, so bring it into view.
       requestAnimationFrame(() => results.current?.scrollIntoView({ block: 'start' }))
     }
@@ -110,37 +121,44 @@ export function Import({ challenge, run, onDone }: Props) {
     setPassword('')
   }
 
-  const checkGmail = () =>
-    work('Checking your Gmail…', async () => {
+  const checked = useRef(false)
+
+  /** Checks every connected account, after signing one in if asked to. */
+  const checkGmail = (signIn?: () => Promise<void>) => {
+    checked.current = true // Signing in here must not also set off the automatic check below.
+    return work('Checking your Gmail…', async () => {
+      // First, so that closing Google's window leaves the current list alone.
+      if (signIn) await signIn()
+      setAccounts(listAccounts())
       startOver()
       localStorage.setItem(BANKS_KEY, banks)
-      const { files, emails } = await fetchBankEmails(banks)
+      const { files, emails, problems } = await fetchBankEmails(banks)
       const payments: ImportedTransaction[] = []
       const seen = emails.map((e): CheckedEmail => {
-        const { id, day, subject } = e
-        if (e.files.length) return { id, day, subject, result: `Statement: ${e.files.join(', ')}` }
+        const { id, account, day, subject } = e
+        const about = { id, account, day, subject }
+        if (e.files.length) return { ...about, result: `Statement: ${e.files.join(', ')}` }
         const payment = parseAlert(e)
-        if (!payment) return { id, day, subject, result: 'No single payment named in this email' }
+        if (!payment) return { ...about, result: 'No single payment named in this email' }
         payments.push(payment)
         const amount = payment.amountPaise / 100
         const usable = Number.isInteger(amount) && amount >= 1 && amount <= ENTRY_COUNT
-        return { id, day, subject, result: `Payment of ₹${amount}${usable ? '' : ', which is not a number from 1 to 365'}` }
+        return { ...about, result: `Payment of ₹${amount}${usable ? '' : ', which is not a number from 1 to 365'}` }
       })
       setCheckedEmails(seen)
-      setConnected(true)
       setStatus(
         emails.length
           ? `Checked ${emails.length} ${emails.length === 1 ? 'email' : 'emails'}: ${files.length} statement ${files.length === 1 ? 'file' : 'files'} and ${payments.length} ${payments.length === 1 ? 'payment' : 'payments'} found.`
           : `Your Gmail has no recent emails from “${banks}”. Open an email from your bank, copy the sender’s address, and use it above.`,
       )
       await read(files, undefined, payments)
+      if (problems.length) setError((other) => [...problems, other].filter(Boolean).join(' '))
     })
+  }
 
   // Already signed in, for example from the landing page: check without another tap.
-  const checked = useRef(false)
   useEffect(() => {
     if (checked.current || !isConnected()) return
-    checked.current = true
     void checkGmail()
   })
 
@@ -182,31 +200,66 @@ export function Import({ challenge, run, onDone }: Props) {
           className="space-y-4"
           onSubmit={(e: FormEvent) => {
             e.preventDefault()
-            void checkGmail()
+            void checkGmail(connected ? undefined : () => connectGmail())
           }}
         >
           <label className="block text-sm font-medium">
             Your bank’s name or email address (use commas for more than one)
             <input className="field" required maxLength={200} value={banks} onChange={(e) => setBanks(e.target.value)} />
           </label>
+          {accounts.length > 0 && (
+            <ul aria-label="Connected Gmail accounts" className="divide-y divide-line">
+              {accounts.map(({ email, live }) => (
+                <li key={email} className="flex flex-wrap items-center gap-3 py-2">
+                  <span className="min-w-0 flex-1 basis-48 break-words">
+                    {email}
+                    {!live && <span className="block text-sm text-soft">Sign-in expired</span>}
+                  </span>
+                  {!live && (
+                    <button
+                      type="button"
+                      className="btn text-sm"
+                      aria-label={`Sign in again to ${email}`}
+                      disabled={busy}
+                      onClick={(e) => {
+                        if (e.currentTarget.form?.reportValidity()) void checkGmail(() => connectGmail(email))
+                      }}
+                    >
+                      Sign in again
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn text-sm"
+                    aria-label={`Disconnect ${email}`}
+                    disabled={busy}
+                    onClick={() =>
+                      void work('Disconnecting…', async () => {
+                        await disconnectGmail(email)
+                        setStatus(`${email} disconnected.`)
+                      })
+                    }
+                  >
+                    Disconnect
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="flex flex-wrap gap-3">
             <button className="btn-main" disabled={busy}>
               {connected ? 'Check my Gmail' : 'Continue with Google'}
             </button>
-            {connected && (
+            {accounts.length > 0 && (
               <button
                 type="button"
                 className="btn"
                 disabled={busy}
-                onClick={() =>
-                  void work('Disconnecting…', async () => {
-                    await disconnectGmail()
-                    setConnected(false)
-                    setStatus('Gmail disconnected.')
-                  })
-                }
+                onClick={(e) => {
+                  if (e.currentTarget.form?.reportValidity()) void checkGmail(() => connectGmail())
+                }}
               >
-                Disconnect
+                Add another Gmail
               </button>
             )}
           </div>
@@ -256,6 +309,7 @@ export function Import({ challenge, run, onDone }: Props) {
                 <li key={e.id} className="py-3 text-sm break-words">
                   <span className="font-medium">{e.subject || 'No subject'}</span>{' '}
                   <span className="text-soft">{formatDay(e.day)}</span>
+                  {accounts.length > 1 && <span className="block text-soft">{e.account}</span>}
                   <span className="block">{e.result}</span>
                 </li>
               ))}

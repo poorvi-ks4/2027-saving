@@ -104,8 +104,8 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
           or confirm each one yourself.
         </p>
         <p>
-          Signing in with Google is optional. It lets the app read your Gmail to find bank emails, until you tap
-          Disconnect on the Import page.
+          Signing in with Google is optional. It lets the app read the Gmail accounts you connect to find bank emails,
+          until you tap Disconnect on the Import page.
         </p>
       </section>
 
