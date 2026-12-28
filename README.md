@@ -3,6 +3,8 @@
 A personal tracker for the 365-number savings challenge. Pick any unused number from 1 to 365, deposit
 that many rupees, and confirm it. Completing every number saves ₹66,795.
 
+**Live app:** https://savings-365-tracker.vercel.app
+
 ## Run it
 
 Needs Node 22.12 or later.
