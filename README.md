@@ -38,10 +38,10 @@ have separate records. Use **Settings → Download backup** regularly.
 
 ## Pay with UPI
 
-Save your savings account's UPI ID in Settings. A chosen number then shows a **Pay** button on a phone, or a QR code on a
-computer, that opens your UPI app with the amount filled in. You approve it with your PIN there, then confirm the deposit
-here. The app never moves money itself and cannot see whether a payment went through. Some UPI apps block prefilled
-payments to personal UPI IDs; the UPI ID and amount can be copied instead.
+Save your savings account's UPI ID in Settings. A chosen number then shows a QR code with the amount filled in, which a phone
+can save as an image to open in a UPI app's scanner, and buttons to copy the UPI ID or an optional mobile number. You
+approve the payment with your PIN in the UPI app, then confirm the deposit here. The app never moves money itself and cannot see whether a payment went through. Slice and PhonePe
+declined direct payment links to a personal UPI ID, so that link is only a last option.
 
 ## Tech stack
 

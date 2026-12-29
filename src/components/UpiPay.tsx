@@ -6,15 +6,23 @@ import { upiLink } from '../domain/upi'
 
 const onPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
 
+const isApple = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+const MARGIN = 4 // Clear squares on each side, which scanners need.
+
+function makeQr(text: string) {
+  const qr = qrcode(0, 'M')
+  qr.addData(text)
+  qr.make()
+  const count = qr.getModuleCount()
+  const dark: [number, number][] = []
+  for (let y = 0; y < count; y++) for (let x = 0; x < count; x++) if (qr.isDark(y, x)) dark.push([x + MARGIN, y + MARGIN])
+  return { size: count + MARGIN * 2, dark }
+}
+
 function QrCode({ text, label }: { text: string; label: string }) {
   const { size, path } = useMemo(() => {
-    const qr = qrcode(0, 'M')
-    qr.addData(text)
-    qr.make()
-    const count = qr.getModuleCount()
-    let path = ''
-    for (let y = 0; y < count; y++) for (let x = 0; x < count; x++) if (qr.isDark(y, x)) path += `M${x + 4} ${y + 4}h1v1h-1z`
-    return { size: count + 8, path } // Four clear squares on each side, which scanners need.
+    const { size, dark } = makeQr(text)
+    return { size, path: dark.map(([x, y]) => `M${x} ${y}h1v1h-1z`).join('') }
   }, [text])
   return (
     <svg role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" className="mx-auto w-56 max-w-full rounded-lg">
@@ -22,6 +30,34 @@ function QrCode({ text, label }: { text: string; label: string }) {
       <path fill="#000" d={path} />
     </svg>
   )
+}
+
+/** Android saves the picture. An iPhone would put it in Files, so its share sheet is used, which offers Save Image. */
+async function saveQr(text: string, filename: string): Promise<string> {
+  const { size, dark } = makeQr(text)
+  const scale = 16
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size * scale
+  const draw = canvas.getContext('2d')
+  if (!draw) throw new Error('No canvas')
+  draw.fillStyle = '#fff'
+  draw.fillRect(0, 0, canvas.width, canvas.height)
+  draw.fillStyle = '#000'
+  for (const [x, y] of dark) draw.fillRect(x * scale, y * scale, scale, scale)
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'))
+  if (!blob) throw new Error('No image')
+  const file = new File([blob], filename, { type: 'image/png' })
+  if (isApple && navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file] })
+    return ''
+  }
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  return 'QR image saved.'
 }
 
 interface Props {
@@ -32,7 +68,7 @@ interface Props {
   onLeave: () => void
 }
 
-/** Opens the user's UPI app with the payment filled in. It cannot tell whether the payment went through. */
+/** Ways to pay from the user's own UPI app. Many apps refuse links to personal UPI IDs, so the link comes last. It cannot tell whether the payment went through. */
 export function UpiPay({ challenge, value, onPay, onLeave }: Props) {
   const [copied, setCopied] = useState('')
   const { payee } = challenge
@@ -50,6 +86,7 @@ export function UpiPay({ challenge, value, onPay, onLeave }: Props) {
 
   const link = upiLink(challenge, value)
   const copy = async (text: string, what: string) => {
+    onPay()
     try {
       await navigator.clipboard.writeText(text)
       setCopied(`${what} copied.`)
@@ -57,31 +94,52 @@ export function UpiPay({ challenge, value, onPay, onLeave }: Props) {
       setCopied(`Could not copy. The ${what} is ${text}.`)
     }
   }
+  const save = async () => {
+    onPay()
+    try {
+      setCopied(await saveQr(link, `upi-${value}.png`))
+    } catch (e) {
+      // Closing the share sheet is not a failure.
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setCopied('The QR image could not be saved. Take a screenshot of it instead.')
+    }
+  }
 
   return (
     <section aria-label="Pay with UPI" className="space-y-3 rounded-xl border border-line p-4">
-      {onPhone ? (
-        <a className="btn-main flex w-full items-center justify-center" href={link} onClick={onPay}>
-          Pay {rupees(value)}
-        </a>
-      ) : (
-        <>
-          <p className="font-medium">Scan with your phone’s UPI app to pay {rupees(value)}</p>
-          <QrCode text={link} label={`UPI QR code to pay ${rupees(value)}`} />
-        </>
-      )}
       <p className="text-sm break-words text-soft">
-        To {payee.name} ({payee.upiId}). Check the name in your UPI app, then enter your PIN there, never here.
+        Pay {rupees(value)} to {payee.name} ({payee.upiId}). Check the name in your UPI app, then enter your PIN there,
+        never here.
       </p>
-      <p className="text-sm text-soft">If your UPI app blocks the payment, copy these and pay from the app itself:</p>
-      <div className="grid grid-cols-2 gap-3">
-        <button type="button" className="btn" onClick={() => void copy(payee.upiId, 'UPI ID')}>
+      <p className="font-medium">
+        {onPhone ? 'Copy, open your UPI app yourself, paste and pay' : 'Scan with your phone’s UPI app'}
+      </p>
+      {!onPhone && <QrCode text={link} label={`UPI QR code to pay ${rupees(value)}`} />}
+      <div className="grid gap-3">
+        {payee.mobile && (
+          <button type="button" className={onPhone ? 'btn-main' : 'btn'} onClick={() => void copy(payee.mobile!, 'mobile number')}>
+            Copy mobile number
+          </button>
+        )}
+        <button type="button" className={onPhone && !payee.mobile ? 'btn-main' : 'btn'} onClick={() => void copy(payee.upiId, 'UPI ID')}>
           Copy UPI ID
         </button>
-        <button type="button" className="btn" onClick={() => void copy(String(value), 'amount')}>
-          Copy amount
-        </button>
       </div>
+      {onPhone && (
+        <>
+          <p className="font-medium">Or save this QR, then open it from the gallery in your UPI app’s scanner</p>
+          <QrCode text={link} label={`UPI QR code to pay ${rupees(value)}`} />
+          <button type="button" className="btn w-full" onClick={() => void save()}>
+            Save QR image
+          </button>
+          <p className="text-sm text-soft">
+            Or{' '}
+            <a className="font-medium text-brand underline" href={link} onClick={onPay}>
+              open a UPI app directly
+            </a>
+            . Many apps decline this for personal accounts.
+          </p>
+        </>
+      )}
       <p role="status" className="text-sm break-words">{copied}</p>
     </section>
   )

@@ -22,6 +22,14 @@ describe('UPI payments', () => {
     expect(() => upiLink(withPayee(), 366)).toThrow(/365/)
   })
 
+  it('tidies the optional mobile number and refuses a wrong one', () => {
+    const save = (mobile: string) => setPayee(createChallenge(), { upiId: 'a@bank', name: 'Asha', mobile }).payee
+    for (const m of ['9876543210', '+91 98765 43210', '919876543210', '09876543210']) expect(save(m)?.mobile).toBe('9876543210')
+    expect(save('9198765432')?.mobile).toBe('9198765432')
+    expect(save(' ')).not.toHaveProperty('mobile')
+    for (const m of ['12345', '1234567890', '98765432101']) expect(() => save(m), m).toThrow(/mobile/)
+  })
+
   it('is kept in backups, can be removed, and is checked on restore', () => {
     const c = withPayee()
     expect(deserialise(serialise(c)).payee).toEqual({ upiId: 'my.savings-1@okbank', name: 'Asha & Co' })

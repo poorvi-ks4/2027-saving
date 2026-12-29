@@ -18,6 +18,7 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
   const [name, setName] = useState(challenge.name)
   const [startDate, setStartDate] = useState(challenge.startDate)
   const [upiId, setUpiId] = useState(challenge.payee?.upiId ?? '')
+  const [mobile, setMobile] = useState(challenge.payee?.mobile ?? '')
   const [payeeName, setPayeeName] = useState(challenge.payee?.name ?? '')
   const [error, setError] = useState<string | null>(null)
   const [ask, question] = useConfirm()
@@ -36,12 +37,13 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
 
   function savePayee(e: FormEvent) {
     e.preventDefault()
-    void finish(run((c) => setPayee(c, { upiId, name: payeeName })), 'Savings UPI ID saved.')
+    void finish(run((c) => setPayee(c, { upiId, name: payeeName, mobile })), 'Savings UPI ID saved.')
   }
 
   async function removePayee() {
     if (await finish(run((c) => setPayee(c, null)), 'Savings UPI ID removed.')) {
       setUpiId('')
+      setMobile('')
       setPayeeName('')
     }
   }
@@ -59,6 +61,7 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
           setName(next.name)
           setStartDate(next.startDate)
           setUpiId(next.payee?.upiId ?? '')
+          setMobile(next.payee?.mobile ?? '')
           setPayeeName(next.payee?.name ?? '')
         }
       }
@@ -96,8 +99,8 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
       <form className="card space-y-4" onSubmit={savePayee} onChange={() => setError(null)}>
         <h3 className="font-bold">Pay with UPI</h3>
         <p>
-          Add the UPI ID of your savings account. Choosing a number then opens your UPI app with the amount filled in,
-          and you approve it with your PIN. Use a different account from the one you pay from.
+          Add the UPI ID of your savings account. Choosing a number then gives you a QR code and the
+          details to pay from your UPI app, where you approve it with your PIN. Use a different account from the one you pay from.
         </p>
         <label className="block text-sm font-medium">
           Savings UPI ID
@@ -117,6 +120,14 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
           Account holder’s name
           <input className="field" required maxLength={80} value={payeeName} onChange={(e) => setPayeeName(e.target.value)} />
         </label>
+        <label className="block text-sm font-medium">
+          Mobile number for the savings account (optional)
+          <input className="field" type="tel" maxLength={20} value={mobile} onChange={(e) => setMobile(e.target.value)} />
+        </label>
+        <p className="text-sm text-soft">
+          Money sent to a mobile number goes to that number’s default UPI account. Add it only if that is your savings
+          account.
+        </p>
         <div className="flex flex-wrap gap-3">
           <button className="btn-main">Save UPI ID</button>
           {challenge.payee && (
