@@ -1,6 +1,7 @@
 import { type ChangeEvent, type FormEvent, useState } from 'react'
 import { type Challenge, getProgress, renameChallenge } from '../domain/challenge'
 import { rupees } from '../domain/format'
+import { setPayee } from '../domain/upi'
 import { download } from '../download'
 import { deserialise, serialise } from '../storage/repository'
 import type { Run } from '../useChallenge'
@@ -16,6 +17,8 @@ interface Props {
 export function Settings({ challenge, run, replace, onDone }: Props) {
   const [name, setName] = useState(challenge.name)
   const [startDate, setStartDate] = useState(challenge.startDate)
+  const [upiId, setUpiId] = useState(challenge.payee?.upiId ?? '')
+  const [payeeName, setPayeeName] = useState(challenge.payee?.name ?? '')
   const [error, setError] = useState<string | null>(null)
   const [ask, question] = useConfirm()
 
@@ -31,6 +34,18 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
     void finish(run((c) => renameChallenge(c, name, startDate)), 'Challenge details saved.')
   }
 
+  function savePayee(e: FormEvent) {
+    e.preventDefault()
+    void finish(run((c) => setPayee(c, { upiId, name: payeeName })), 'Savings UPI ID saved.')
+  }
+
+  async function removePayee() {
+    if (await finish(run((c) => setPayee(c, null)), 'Savings UPI ID removed.')) {
+      setUpiId('')
+      setPayeeName('')
+    }
+  }
+
   async function restore(e: ChangeEvent<HTMLInputElement>) {
     const input = e.target
     const file = input.files?.[0]
@@ -43,6 +58,8 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
         if (await finish(replace(next), 'Backup restored.')) {
           setName(next.name)
           setStartDate(next.startDate)
+          setUpiId(next.payee?.upiId ?? '')
+          setPayeeName(next.payee?.name ?? '')
         }
       }
     } catch (err) {
@@ -74,6 +91,41 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
           <input className="field" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </label>
         <button className="btn-main">Save details</button>
+      </form>
+
+      <form className="card space-y-4" onSubmit={savePayee} onChange={() => setError(null)}>
+        <h3 className="font-bold">Pay with UPI</h3>
+        <p>
+          Add the UPI ID of your savings account. Choosing a number then opens your UPI app with the amount filled in,
+          and you approve it with your PIN. Use a different account from the one you pay from.
+        </p>
+        <label className="block text-sm font-medium">
+          Savings UPI ID
+          <input
+            className="field"
+            required
+            maxLength={320}
+            placeholder="name@bank"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={upiId}
+            onChange={(e) => setUpiId(e.target.value)}
+          />
+        </label>
+        <label className="block text-sm font-medium">
+          Account holder’s name
+          <input className="field" required maxLength={80} value={payeeName} onChange={(e) => setPayeeName(e.target.value)} />
+        </label>
+        <div className="flex flex-wrap gap-3">
+          <button className="btn-main">Save UPI ID</button>
+          {challenge.payee && (
+            <button type="button" className="btn" onClick={() => void removePayee()}>
+              Remove
+            </button>
+          )}
+        </div>
+        <p className="text-sm text-soft">It is kept in this browser and in your backup files.</p>
       </form>
 
       <section className="card space-y-4">

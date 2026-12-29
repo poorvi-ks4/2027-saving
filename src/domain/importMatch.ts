@@ -7,7 +7,7 @@ export interface Match {
   transaction: ImportedTransaction
   number: number
   state: MatchState
-  /** The statement says money went into an atom and nothing else competes for the number. */
+  /** The bank says money went into an atom or to the saved UPI ID, and nothing else competes for the number. */
   suggested: boolean
 }
 
@@ -18,6 +18,15 @@ const intoAtom = (t: ImportedTransaction) =>
   /\batoms?\b/i.test(t.description) &&
   !/\bfrom\b[^.]{0,30}\batoms?\b/i.test(t.description) &&
   (t.direction === 'out' || /\b(?:to|into|in)\b[^.]{0,30}\batoms?\b/i.test(t.description))
+
+/** A debit that names the savings UPI ID as a whole word. */
+const toPayee = (c: Challenge, t: ImportedTransaction) =>
+  t.direction === 'out' &&
+  c.payee !== undefined &&
+  t.description
+    .toLowerCase()
+    .split(/[^a-z0-9._@-]+/)
+    .some((word) => word.replace(/[.-]+$/, '') === c.payee!.upiId.toLowerCase())
 
 /** Pairs transactions with challenge numbers. Amounts that are not a whole ₹1 to ₹365 are left out. */
 export function matchTransactions(c: Challenge, transactions: ImportedTransaction[]): Match[] {
@@ -48,7 +57,7 @@ export function matchTransactions(c: Challenge, transactions: ImportedTransactio
     suggested:
       m.state === 'ready' &&
       contenders.get(m.number) === 1 &&
-      intoAtom(m.transaction) &&
+      (intoAtom(m.transaction) || toPayee(c, m.transaction)) &&
       !/round|interest|withdraw/i.test(m.transaction.description),
   }))
 }

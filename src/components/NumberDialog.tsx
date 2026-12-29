@@ -10,6 +10,7 @@ import {
 } from '../domain/challenge'
 import { formatDepositDate, NUMBER_STATUS, rupees, toInputDateTime } from '../domain/format'
 import type { Run } from '../useChallenge'
+import { UpiPay } from './UpiPay'
 import { useConfirm } from './useConfirm'
 
 interface Props {
@@ -143,7 +144,8 @@ export function NumberDialog({ challenge, value, run, onClose, onDone }: Props) 
 
         {n.status === 'awaiting_deposit' && (
           <form className="space-y-4" onSubmit={confirmDeposit} onChange={clearError}>
-            <p>Deposit {rupees(value)} into your savings account, then confirm it here once it has gone through.</p>
+            <UpiPay challenge={challenge} value={value} onPay={() => setDate(toInputDateTime(new Date()))} onLeave={onClose} />
+            <p>This app cannot see whether a payment went through. Confirm it here once it has.</p>
             {depositFields}
             <button className="btn-main w-full" disabled={busy}>
               Confirm deposit

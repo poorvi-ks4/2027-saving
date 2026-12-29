@@ -36,6 +36,19 @@ have separate records. Use **Settings → Download backup** regularly.
 - `src/domain/importMatch.ts`: pairs statement rows with challenge numbers
 - `src/components/`: screens
 
+## Pay with UPI
+
+Save your savings account's UPI ID in Settings. A chosen number then shows a **Pay** button on a phone, or a QR code on a
+computer, that opens your UPI app with the amount filled in. You approve it with your PIN there, then confirm the deposit
+here. The app never moves money itself and cannot see whether a payment went through. Some UPI apps block prefilled
+payments to personal UPI IDs; the UPI ID and amount can be copied instead.
+
+## Tech stack
+
+React 19 and TypeScript, built with Vite and styled with Tailwind CSS. Vitest for tests, pdf.js to read PDF statements,
+qrcode-generator for QR codes, Google Identity Services and the Gmail API for optional email checks. It is an installable
+web app (PWA) with no server or database: records are in the browser's local storage. Hosted on Vercel.
+
 ## Statement import
 
 Download a PDF, Excel (.xlsx) or CSV statement from any bank and choose it on the Import screen. (In Slice: **Accounts →
@@ -64,7 +77,7 @@ To use another project, enable its Gmail API, create a **Web application** clien
 ## Status
 
 Built: landing page (at the plain address), dashboard, number board, monthly calendar, manual confirmation, history, edit and undo with a change log, CSV export,
-backup and restore, phone install, and statement import.
+backup and restore, phone install, UPI payment links, and statement import.
 
 Not built: sign-in and cloud sync, reports, pausing, and multiple challenge years. There is no direct bank
 connection.

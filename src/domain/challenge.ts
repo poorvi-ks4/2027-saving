@@ -50,6 +50,8 @@ export interface Challenge {
   audit: AuditEntry[]
   /** Import keys the user marked as unrelated to the challenge. */
   ignoredImports?: string[]
+  /** The savings account that UPI payments go to. */
+  payee?: { upiId: string; name: string }
 }
 
 export interface DepositDetails {
@@ -278,6 +280,8 @@ export function parseChallenge(data: unknown): Challenge {
 
   if (c.ignoredImports !== undefined && !(Array.isArray(c.ignoredImports) && isText(...c.ignoredImports)))
     return fail('the list of ignored payments is damaged')
+
+  if (c.payee !== undefined && !(c.payee && isText(c.payee.upiId, c.payee.name))) return fail('the savings UPI ID is damaged')
 
   const byId = new Map<string, Deposit>()
   for (const d of c.deposits) {
