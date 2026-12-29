@@ -145,7 +145,7 @@ export function NumberDialog({ challenge, value, run, onClose, onDone }: Props) 
         {n.status === 'awaiting_deposit' && (
           <form className="space-y-4" onSubmit={confirmDeposit} onChange={clearError}>
             <UpiPay challenge={challenge} value={value} onPay={() => setDate(toInputDateTime(new Date()))} onLeave={onClose} />
-            <p>This app cannot see whether a payment went through. Confirm it here once it has.</p>
+            <p>This app cannot see your bank. Confirm it here once the money has moved.</p>
             {depositFields}
             <button className="btn-main w-full" disabled={busy}>
               Confirm deposit

@@ -50,6 +50,8 @@ export interface Challenge {
   audit: AuditEntry[]
   /** Import keys the user marked as unrelated to the challenge. */
   ignoredImports?: string[]
+  /** Where the money goes. Missing means a Slice atom, which has no UPI ID of its own. */
+  saveTo?: 'atom' | 'upi'
   /** The savings account that UPI payments go to. */
   payee?: { upiId: string; name: string; mobile?: string }
 }
@@ -281,6 +283,7 @@ export function parseChallenge(data: unknown): Challenge {
   if (c.ignoredImports !== undefined && !(Array.isArray(c.ignoredImports) && isText(...c.ignoredImports)))
     return fail('the list of ignored payments is damaged')
 
+  if (c.saveTo !== undefined && c.saveTo !== 'atom' && c.saveTo !== 'upi') return fail('the savings place is damaged')
   if (c.payee !== undefined && !(c.payee && isText(c.payee.upiId, c.payee.name) && isTextOrMissing(c.payee.mobile))) return fail('the savings UPI ID is damaged')
 
   const byId = new Map<string, Deposit>()

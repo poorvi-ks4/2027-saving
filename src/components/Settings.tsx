@@ -1,7 +1,7 @@
 import { type ChangeEvent, type FormEvent, useState } from 'react'
 import { type Challenge, getProgress, renameChallenge } from '../domain/challenge'
 import { rupees } from '../domain/format'
-import { setPayee } from '../domain/upi'
+import { setPayee, setSaveTo } from '../domain/upi'
 import { download } from '../download'
 import { deserialise, serialise } from '../storage/repository'
 import type { Run } from '../useChallenge'
@@ -96,6 +96,30 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
         <button className="btn-main">Save details</button>
       </form>
 
+      <section className="card space-y-4">
+        <h3 className="font-bold">Where you save</h3>
+        <label className="block text-sm font-medium">
+          Put the money in
+          <select
+            className="field"
+            value={challenge.saveTo ?? 'atom'}
+            onChange={(e) => {
+              const place = e.target.value === 'upi' ? 'upi' : 'atom'
+              void finish(run((c) => setSaveTo(c, place)), 'Savings place saved.')
+            }}
+          >
+            <option value="atom">A Slice atom</option>
+            <option value="upi">A separate bank account, by UPI</option>
+          </select>
+        </label>
+        {challenge.saveTo !== 'upi' && (
+          <p className="text-sm text-soft">
+            An atom shares your Slice account’s UPI ID, so it cannot be paid directly. Move the money inside the Slice app.
+          </p>
+        )}
+      </section>
+
+      {challenge.saveTo === 'upi' && (
       <form className="card space-y-4" onSubmit={savePayee} onChange={() => setError(null)}>
         <h3 className="font-bold">Pay with UPI</h3>
         <p>
@@ -138,6 +162,7 @@ export function Settings({ challenge, run, replace, onDone }: Props) {
         </div>
         <p className="text-sm text-soft">It is kept in this browser and in your backup files.</p>
       </form>
+      )}
 
       <section className="card space-y-4">
         <h3 className="font-bold">Backup</h3>

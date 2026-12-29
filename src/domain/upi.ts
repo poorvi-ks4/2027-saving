@@ -20,6 +20,8 @@ export function checkPayee(payee: Payee): Payee {
   return { upiId, name, ...(mobile && { mobile }) }
 }
 
+export const setSaveTo = (c: Challenge, saveTo: 'atom' | 'upi'): Challenge => ({ ...c, saveTo })
+
 /** Null removes the saved UPI ID. */
 export function setPayee(c: Challenge, payee: Payee | null): Challenge {
   const { payee: _, ...rest } = c

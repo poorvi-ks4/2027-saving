@@ -19,8 +19,9 @@ const intoAtom = (t: ImportedTransaction) =>
   !/\bfrom\b[^.]{0,30}\batoms?\b/i.test(t.description) &&
   (t.direction === 'out' || /\b(?:to|into|in)\b[^.]{0,30}\batoms?\b/i.test(t.description))
 
-/** A debit that names the savings UPI ID as a whole word. */
+/** A debit that names the savings UPI ID as a whole word. With an atom, that only shows money reached the main balance. */
 const toPayee = (c: Challenge, t: ImportedTransaction) =>
+  c.saveTo === 'upi' &&
   t.direction === 'out' &&
   c.payee !== undefined &&
   t.description

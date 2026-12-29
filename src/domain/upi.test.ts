@@ -3,7 +3,7 @@ import type { ImportedTransaction } from '../integrations/transactionSource'
 import { deserialise, serialise } from '../storage/repository'
 import { createChallenge } from './challenge'
 import { matchTransactions } from './importMatch'
-import { setPayee, upiLink } from './upi'
+import { setPayee, setSaveTo, upiLink } from './upi'
 
 const withPayee = () => setPayee(createChallenge(), { upiId: ' my.savings-1@okbank ', name: ' Asha & Co ' })
 
@@ -42,12 +42,22 @@ describe('UPI payments', () => {
     const paid = (key: string, amount: number, description: string, direction: 'in' | 'out' = 'out'): ImportedTransaction => ({
       key, day: '2026-12-28', amountPaise: amount * 100, direction, description, reference: '', settled: true,
     })
-    const matches = matchTransactions(withPayee(), [
+    const payments = [
       paid('a', 159, 'Rs 159 debited to VPA MY.SAVINGS-1@OKBANK'),
       paid('b', 25, 'Rs 25 paid to shop@okbank'),
       paid('c', 30, 'Rs 30 sent to notmy.savings-1@okbank'),
       paid('d', 40, 'Rs 40 received in my.savings-1@okbank', 'in'),
-    ])
-    expect(matches.map((m) => m.suggested)).toEqual([true, false, false, false])
+      paid('e', 50, 'To atom, daily'),
+    ]
+    const suggested = (c: ReturnType<typeof withPayee>) => matchTransactions(c, payments).map((m) => m.suggested)
+    expect(suggested(setSaveTo(withPayee(), 'upi'))).toEqual([true, false, false, false, true])
+    // The UPI ID belongs to the whole Slice account, so it does not show that money reached the atom.
+    expect(suggested(withPayee())).toEqual([false, false, false, false, true])
+    expect(suggested(setSaveTo(withPayee(), 'atom'))).toEqual([false, false, false, false, true])
+  })
+
+  it('keeps where the money goes in backups and refuses unknown places', () => {
+    expect(deserialise(serialise(setSaveTo(withPayee(), 'upi'))).saveTo).toBe('upi')
+    expect(() => deserialise(serialise({ ...withPayee(), saveTo: 'sofa' } as never))).toThrow(/savings place/)
   })
 })

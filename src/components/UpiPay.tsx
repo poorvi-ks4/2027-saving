@@ -73,6 +73,25 @@ export function UpiPay({ challenge, value, onPay, onLeave }: Props) {
   const [copied, setCopied] = useState('')
   const { payee } = challenge
 
+  if (challenge.saveTo !== 'upi')
+    return (
+      <section aria-label="Move the money" className="space-y-3 rounded-xl border border-line p-4">
+        <p className="font-medium">Move {rupees(value)} into your atom in Slice</p>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>Open the Slice app and go to your atom.</li>
+          <li>Add {rupees(value)} from your main balance.</li>
+          <li>Come back here and tap Confirm deposit.</li>
+        </ol>
+        <p className="text-sm text-soft">
+          Saving somewhere else?{' '}
+          <a className="font-medium text-brand underline" href="#settings" onClick={onLeave}>
+            Change it in Settings
+          </a>
+          .
+        </p>
+      </section>
+    )
+
   if (!payee)
     return (
       <p>

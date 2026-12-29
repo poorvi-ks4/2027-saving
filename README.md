@@ -36,6 +36,12 @@ have separate records. Use **Settings → Download backup** regularly.
 - `src/domain/importMatch.ts`: pairs statement rows with challenge numbers
 - `src/components/`: screens
 
+## Where the money goes
+
+By default the app assumes a Slice atom. An atom shares the Slice account's UPI ID, so it cannot be paid directly: the app
+asks you to move the amount inside Slice, and suggests only bank payments that name an atom. For a separate account,
+choose **Settings → Where you save → A separate bank account, by UPI**.
+
 ## Pay with UPI
 
 Save your savings account's UPI ID in Settings. A chosen number then shows a QR code with the amount filled in, which a phone
